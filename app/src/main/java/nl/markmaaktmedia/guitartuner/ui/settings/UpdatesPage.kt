@@ -2,16 +2,14 @@ package nl.markmaaktmedia.guitartuner.ui.settings
 
 import android.content.Intent
 import android.net.Uri
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -27,12 +25,11 @@ import nl.markmaaktmedia.guitartuner.ui.components.SectionHeader
 import nl.markmaaktmedia.guitartuner.ui.components.SettingsGroup
 import nl.markmaaktmedia.guitartuner.ui.components.SwitchRow
 import nl.markmaaktmedia.guitartuner.ui.nav.Route
-import nl.markmaaktmedia.guitartuner.ui.theme.GroupedSpacing
 import nl.markmaaktmedia.guitartuner.ui.theme.TunerIcons
-import nl.markmaaktmedia.guitartuner.ui.theme.TunerMotion
+import nl.markmaaktmedia.guitartuner.ui.theme.tunerUpdateStyle
 import nl.markmaaktmedia.markupdate.MarkUpdate
-import nl.markmaaktmedia.markupdate.ReleaseInfo
 import nl.markmaaktmedia.markupdate.UpdateState
+import nl.markmaaktmedia.markupdate.ui.UpdateBar
 
 /**
  * Makes the update check observable.
@@ -56,14 +53,10 @@ internal fun UpdatesPage(
     val updater = MarkUpdate.get()
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val update by updater.state.collectAsStateWithLifecycle()
-    val release = releaseOf(update)
-    // Kept, so the block still has something to show while it folds away.
-    var lastRelease by remember { mutableStateOf(release) }
-    if (release != null) lastRelease = release
 
     PageFrame(stringResource(R.string.settings_updates), onBack) {
         SectionHeader(stringResource(R.string.section_version))
-        // One child of the page, so the gap above the new release comes and goes with it.
+        // One child of the page, so the gap above the update bar comes and goes with it.
         Column {
             SettingsGroup {
                 InfoRow(0, 2, TunerIcons.Info, stringResource(R.string.installed_version), BuildConfig.VERSION_NAME)
@@ -72,7 +65,6 @@ internal fun UpdatesPage(
                     when (val s = update) {
                         UpdateState.UpToDate -> stringResource(R.string.update_up_to_date)
                         is UpdateState.Failed -> stringResource(R.string.update_check_failed, s.reason)
-                        is UpdateState.Available -> stringResource(R.string.update_available_build, s.release.versionName)
                         else -> stringResource(R.string.check_updates_sub)
                     },
                     onClick = { updater.checkAsync() },
@@ -82,32 +74,17 @@ internal fun UpdatesPage(
                 )
             }
 
-            AnimatedVisibility(release != null, enter = TunerMotion.unfold(), exit = TunerMotion.fold()) {
-                lastRelease?.let { found ->
-                    Column(Modifier.padding(top = GroupedSpacing), verticalArrangement = Arrangement.spacedBy(GroupedSpacing)) {
-                        SectionHeader(stringResource(R.string.section_available))
-                        SettingsGroup {
-                            ActionRow(
-                                0, 1, TunerIcons.Download,
-                                stringResource(R.string.update_install_build, found.versionName),
-                                when (val s = update) {
-                                    is UpdateState.Downloading ->
-                                        stringResource(R.string.update_downloading_percent, (s.progress * 100).toInt())
-                                    is UpdateState.ReadyToInstall, is UpdateState.Installing, is UpdateState.AwaitingConfirmation ->
-                                        stringResource(R.string.update_installing)
-                                    is UpdateState.NeedsPermission -> stringResource(R.string.update_allow_installs)
-                                    is UpdateState.Failed -> s.reason
-                                    else -> null
-                                },
-                                onClick = { updater.startUpdate(found) },
-                                trailing = if (update is UpdateState.Downloading || update is UpdateState.Installing) {
-                                    { PickSpinner(size = 24.dp) }
-                                } else null,
-                            )
-                        }
-                    }
-                }
-            }
+            // The shared bar is there when there is a newer version, or something failed, and a
+            // tap does what Update on the card does. The gap grows on the same spring as the bar.
+            val style = tunerUpdateStyle()
+            val barShown = update !is UpdateState.Idle && update !is UpdateState.Checking && update !is UpdateState.UpToDate
+            val gap by animateDpAsState(
+                if (barShown) 8.dp else 0.dp,
+                spring(style.motion.sizeDamping, style.motion.stiffness),
+                label = "updateBarGap",
+            )
+            Spacer(Modifier.height(gap.coerceAtLeast(0.dp)))
+            UpdateBar(Modifier.fillMaxWidth(), style = style)
         }
 
         SectionHeader(stringResource(R.string.section_more))
@@ -132,16 +109,4 @@ internal fun UpdatesPage(
             )
         }
     }
-}
-
-/** The release an update is about, whatever stage it is in; null when there is none or it is not about a release. */
-private fun releaseOf(state: UpdateState): ReleaseInfo? = when (state) {
-    is UpdateState.Available -> state.release
-    is UpdateState.Downloading -> state.release
-    is UpdateState.ReadyToInstall -> state.release
-    is UpdateState.NeedsPermission -> state.release
-    is UpdateState.Installing -> state.release
-    is UpdateState.AwaitingConfirmation -> state.release
-    is UpdateState.Failed -> state.release
-    else -> null
 }

@@ -91,11 +91,6 @@
     <string name="installed_version">Installed</string>
     <string name="check_updates">Check for updates</string>
     <string name="check_updates_sub">Asks GitHub for the newest build.</string>
-    <string name="section_available">New version</string>
-    <string name="update_install_build">Install build %1$s</string>
-    <string name="update_installing">Installing…</string>
-    <string name="update_downloading_percent">Downloading %1$d%%</string>
-    <string name="update_allow_installs">Allow installing from Guitar Tuner on the screen that just opened. The update carries on by itself when you come back.</string>
     <string name="section_more">More</string>
     <string name="changelog_title">What\'s new</string>
     <string name="changelog_sub">What changed in each version</string>
@@ -104,7 +99,6 @@
     <string name="preview_banner">Preview the banner</string>
     <string name="preview_banner_sub">Shows the update card with a made-up release, so you can watch it download and install without waiting for a real one.</string>
     <string name="update_check_failed">Check failed. %1$s</string>
-    <string name="update_available_build">Build %1$s is available.</string>
     <string name="update_up_to_date">Up to date.</string>
     <string name="changelog_installed">Installed</string>
     <string name="changelog_new">New</string>

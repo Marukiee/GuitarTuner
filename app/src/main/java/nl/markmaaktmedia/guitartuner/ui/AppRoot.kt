@@ -51,12 +51,11 @@ import nl.markmaaktmedia.guitartuner.ui.settings.SettingsScreen
 import nl.markmaaktmedia.guitartuner.ui.settings.TunerSettingsPage
 import nl.markmaaktmedia.guitartuner.ui.settings.UpdatesPage
 import nl.markmaaktmedia.guitartuner.ui.theme.CardSquircle
-import nl.markmaaktmedia.guitartuner.ui.theme.LocalTunerSignals
+import nl.markmaaktmedia.guitartuner.ui.theme.tunerUpdateStyle
 import nl.markmaaktmedia.guitartuner.ui.theme.TunerIcons
 import nl.markmaaktmedia.guitartuner.ui.tuner.TunerScreen
 import nl.markmaaktmedia.markupdate.MarkUpdate
 import nl.markmaaktmedia.markupdate.ui.UpdateCard
-import nl.markmaaktmedia.markupdate.ui.UpdateCardStyle
 
 /**
  * The tuner, and the pages over it.
@@ -156,10 +155,7 @@ fun AppRoot(
                         if (showUpdateCard) {
                             UpdateCard(
                                 modifier = Modifier.padding(top = 8.dp),
-                                style = UpdateCardStyle(
-                                    shape = CardSquircle,
-                                    successColor = LocalTunerSignals.current.inTune,
-                                ),
+                                style = tunerUpdateStyle(),
                             )
                         }
                     },
