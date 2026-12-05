@@ -1,5 +1,31 @@
 [
   {
+    "version": "1.0.28",
+    "date": "2026-12-05",
+    "en": {
+      "title": "A new look",
+      "new": [
+        "A new flat guitar head"
+      ],
+      "better": [
+        "Clearer instrument icons",
+        "The panel follows your back gesture",
+        "Update bar easier to read"
+      ]
+    },
+    "nl": {
+      "title": "Een nieuw uiterlijk",
+      "new": [
+        "Nieuwe platte gitaarkop"
+      ],
+      "better": [
+        "Duidelijkere instrumenticonen",
+        "Paneel beweegt mee met je teruggebaar",
+        "Updatebalk beter leesbaar"
+      ]
+    }
+  },
+  {
     "version": "1.0.25",
     "date": "2026-11-21",
     "en": {
