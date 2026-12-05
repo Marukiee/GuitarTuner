@@ -331,23 +331,43 @@ private fun InstrumentCard(
     onClick: () -> Unit,
 ) {
     val scheme = MaterialTheme.colorScheme
+    val style = iconStyle
+    // A: coloured symbols on grey cards. B: the chosen card fills with the strong colour.
+    // C: no cards, only the chosen one gets a tile.
     val container by animateColorAsState(
-        targetValue = if (selected) scheme.primaryContainer else scheme.surfaceContainerHigh,
+        targetValue = when (style) {
+            IconStyle.A -> if (selected) scheme.primaryContainer else scheme.surfaceContainerHigh
+            IconStyle.B -> if (selected) scheme.primary else scheme.surfaceContainerHigh
+            IconStyle.C -> scheme.primaryContainer.copy(alpha = if (selected) 1f else 0f)
+        },
         animationSpec = TunerMotion.colourSpec(),
         label = "instrumentCard",
     )
-    val content = if (selected) scheme.onPrimaryContainer else scheme.onSurface
+    val content by animateColorAsState(
+        targetValue = when {
+            !selected -> scheme.onSurface
+            style == IconStyle.B -> scheme.onPrimary
+            else -> scheme.onPrimaryContainer
+        },
+        animationSpec = TunerMotion.colourSpec(),
+        label = "instrumentText",
+    )
+    val ink by animateColorAsState(
+        targetValue = when {
+            style != IconStyle.A -> if (!selected) scheme.onSurface else if (style == IconStyle.B) scheme.onPrimary else scheme.onPrimaryContainer
+            selected -> scheme.onPrimaryContainer
+            else -> scheme.primary
+        },
+        animationSpec = TunerMotion.colourSpec(),
+        label = "instrumentSymbol",
+    )
 
     Column(
         modifier = Modifier
             .width(112.dp)
             .clip(CardSquircle)
             .background(container)
-            .border(
-                width = if (selected) 2.dp else 0.dp,
-                color = if (selected) scheme.primary else scheme.surfaceContainerHigh,
-                shape = CardSquircle,
-            )
+            .then(if (selected && style == IconStyle.A) Modifier.border(2.dp, scheme.primary, CardSquircle) else Modifier)
             .bouncyClickable(onClickLabel = stringResource(instrument.nameRes), onClick = onClick)
             .padding(vertical = 14.dp, horizontal = 10.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -355,8 +375,8 @@ private fun InstrumentCard(
     ) {
         InstrumentIcon(
             instrument = instrument,
-            modifier = Modifier.size(64.dp),
-            selected = selected,
+            tint = ink,
+            modifier = Modifier.size(56.dp),
         )
         Text(
             text = stringResource(instrument.shortNameRes),

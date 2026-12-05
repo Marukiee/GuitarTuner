@@ -3,16 +3,22 @@ package nl.markmaaktmedia.guitartuner.ui.components
 import androidx.compose.foundation.Canvas
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.withTransform
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
@@ -22,56 +28,66 @@ import nl.markmaaktmedia.guitartuner.domain.model.Instrument
 import nl.markmaaktmedia.guitartuner.domain.model.InstrumentSize
 import nl.markmaaktmedia.guitartuner.domain.model.Silhouette
 
+/** Temporary: the icon treatments to choose between, switched with the `iconstyle` debug extra. */
+enum class IconStyle { A, B, C }
+
+var iconStyle by mutableStateOf(IconStyle.A)
+
 /**
- * The instrument as a small flat symbol on a tonal tile.
+ * The instrument as a small flat symbol in one colour, straight on whatever is behind it.
  *
  * The whole instrument rather than its head: at 44 dp a head is a block with dots, while a body
  * with a neck reads at once, and an acoustic, an electric, a banjo and a violin are told apart by
- * their outline alone.
+ * their outline alone. The sound hole, bridge and pickups are real holes, so the symbol works on
+ * any fill, also halfway through a colour change.
  */
 @Composable
 fun InstrumentIcon(
     instrument: Instrument,
+    tint: Color,
     modifier: Modifier = Modifier,
-    selected: Boolean = false,
 ) {
-    val scheme = MaterialTheme.colorScheme
-    // The same colour as the head on the board; the chosen one takes the strong tone.
-    val tile = if (selected) scheme.primary else scheme.primaryContainer
-    val ink = if (selected) scheme.onPrimary else scheme.onPrimaryContainer
     val badge = instrument.badge
     val measurer = rememberTextMeasurer()
     val badgeStyle = MaterialTheme.typography.labelLarge
-    Canvas(modifier) {
+    // A layer of its own, or cutting a hole would cut through whatever is behind the symbol too.
+    Canvas(modifier.graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }) {
         val unit = size.minDimension / Grid
         withTransform({
             translate(size.width / 2f - Grid / 2f * unit, size.height / 2f - Grid / 2f * unit)
             scale(unit, unit, pivot = Offset.Zero)
         }) {
-            drawCircle(tile, Grid / 2f, Centre)
             // Leaning with the head up to the right, the way an instrument is held.
             withTransform({
                 rotate(45f, Centre)
                 val fit = instrument.size.iconScale()
                 scale(fit, fit, Centre)
             }) {
-                drawInstrument(instrument, tile, ink)
+                drawInstrument(instrument, tint)
             }
         }
         if (badge != null) {
             // In the corner the leaning instrument leaves free.
             val radius = size.minDimension * 0.20f
             val centre = Offset(size.width - radius, size.height - radius)
-            drawCircle(tile, radius + 1.5.dp.toPx(), centre)
-            drawCircle(ink, radius, centre)
+            drawCircle(Hole, radius + 2.dp.toPx(), centre, blendMode = BlendMode.DstOut)
+            drawCircle(tint, radius, centre)
             val text = measurer.measure(
                 badge,
-                badgeStyle.copy(fontSize = (radius * 1.35f).toSp(), lineHeight = (radius * 1.35f).toSp(), color = tile, fontWeight = FontWeight.Bold),
+                badgeStyle.copy(fontSize = (radius * 1.35f).toSp(), lineHeight = (radius * 1.35f).toSp(), fontWeight = FontWeight.Bold),
             )
-            drawText(text, topLeft = centre - Offset(text.size.width / 2f, text.size.height / 2f))
+            drawText(
+                text,
+                color = Hole,
+                topLeft = centre - Offset(text.size.width / 2f, text.size.height / 2f),
+                blendMode = BlendMode.DstOut,
+            )
         }
     }
 }
+
+/** What a cut is painted with. Only its being opaque matters. */
+private val Hole = Color.Black
 
 /** The symbol is written on a square of this many units, upright, head at the top. */
 private const val Grid = 48f
@@ -84,23 +100,23 @@ private fun InstrumentSize.iconScale(): Float = when (this) {
     InstrumentSize.LARGE -> 1f
 }
 
-private fun DrawScope.drawInstrument(instrument: Instrument, tile: Color, ink: Color) {
+private fun DrawScope.drawInstrument(instrument: Instrument, ink: Color) {
     when (instrument.silhouette) {
         Silhouette.ACOUSTIC -> {
             val small = instrument.size == InstrumentSize.SMALL
             neck(ink, from = if (small) 13f else 9f)
             symmetricHead(ink, top = if (small) 7f else 2.5f, perSide = 2)
             drawPath(acousticBody(), ink)
-            drawCircle(tile, 3.3f, Offset(24f, 32.5f))
-            bar(tile, 38.2f, 8.5f)
+            drawCircle(Hole, 3.3f, Offset(24f, 32.5f), blendMode = BlendMode.DstOut)
+            cut(38.2f, 8.5f)
         }
 
         Silhouette.ELECTRIC -> {
             neck(ink, from = 9f)
             if (instrument.layout == HeadstockLayout.INLINE) inlineHead(ink, 3) else symmetricHead(ink, 2.5f, 3)
             drawPath(electricBody(), ink)
-            bar(tile, 30.8f, 8f)
-            bar(tile, 36f, 8f)
+            cut(30.8f, 8f)
+            cut(36f, 8f)
         }
 
         // A longer neck, a slimmer body with one long horn and a single pickup.
@@ -108,16 +124,16 @@ private fun DrawScope.drawInstrument(instrument: Instrument, tile: Color, ink: C
             neck(ink, from = 6f, to = 31f)
             inlineHead(ink, 2, lift = -2f)
             drawPath(bassBody(), ink)
-            bar(tile, 35.5f, 8.5f)
-            drawCircle(tile, 1.6f, Offset(28.2f, 41f))
+            cut(35.5f, 8.5f)
+            drawCircle(Hole, 1.6f, Offset(28.2f, 41f), blendMode = BlendMode.DstOut)
         }
 
         Silhouette.BANJO -> {
             neck(ink, from = 9f)
             symmetricHead(ink, 2.5f, 2)
             drawCircle(ink, 10.5f, Offset(24f, 33.5f))
-            drawCircle(tile, 7.6f, Offset(24f, 33.5f), style = Stroke(1.5f))
-            bar(tile, 36f, 8f)
+            drawCircle(Hole, 7.6f, Offset(24f, 33.5f), style = Stroke(1.5f), blendMode = BlendMode.DstOut)
+            cut(36f, 8f)
         }
 
         Silhouette.MANDOLIN -> {
@@ -134,27 +150,28 @@ private fun DrawScope.drawInstrument(instrument: Instrument, tile: Color, ink: C
                 },
                 ink,
             )
-            drawOval(tile, Offset(21f, 29f), Size(6f, 7.5f))
-            bar(tile, 39.5f, 8f)
+            drawOval(Hole, Offset(21f, 29f), Size(6f, 7.5f), blendMode = BlendMode.DstOut)
+            cut(39.5f, 8f)
         }
 
         Silhouette.BOWED -> {
             neck(ink, from = 7f)
             // The scroll, and one peg through each side under it.
             drawCircle(ink, 3.6f, Offset(24f, 5.5f))
-            drawCircle(tile, 1.2f, Offset(24f, 5.5f))
+            drawCircle(Hole, 1.2f, Offset(24f, 5.5f), blendMode = BlendMode.DstOut)
             drawLine(ink, Offset(19.5f, 11.5f), Offset(28.5f, 11.5f), 2.2f, StrokeCap.Round)
             drawPath(violinBody(), ink)
             for (side in listOf(-1f, 1f)) {
                 drawLine(
-                    tile,
+                    Hole,
                     Offset(24f + side * 4.4f, 31f),
                     Offset(24f + side * 5.6f, 37f),
                     1.5f,
                     StrokeCap.Round,
+                    blendMode = BlendMode.DstOut,
                 )
             }
-            bar(tile, 36.8f, 5f)
+            cut(36.8f, 5f)
             // A cello stands on a pin.
             if (instrument.size == InstrumentSize.LARGE) {
                 drawLine(ink, Offset(24f, 43f), Offset(24f, 48f), 1.8f, StrokeCap.Round)
@@ -167,8 +184,8 @@ private fun DrawScope.neck(ink: Color, from: Float, to: Float = 27f) =
     drawRect(ink, Offset(22.1f, from), Size(3.8f, to - from))
 
 /** The bridge, or a pickup: a short pill cut out of the body. */
-private fun DrawScope.bar(color: Color, y: Float, width: Float) =
-    drawRoundRect(color, Offset(24f - width / 2f, y), Size(width, 2.2f), CornerRadius(1.1f))
+private fun DrawScope.cut(y: Float, width: Float) =
+    drawRoundRect(Hole, Offset(24f - width / 2f, y), Size(width, 2.2f), CornerRadius(1.1f), blendMode = BlendMode.DstOut)
 
 private fun DrawScope.symmetricHead(ink: Color, top: Float, perSide: Int) {
     drawRoundRect(ink, Offset(20.6f, top), Size(6.8f, 9.5f), CornerRadius(2.6f))

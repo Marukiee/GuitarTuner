@@ -41,10 +41,12 @@ import nl.markmaaktmedia.guitartuner.R
 import nl.markmaaktmedia.guitartuner.domain.model.TunerUiState
 import nl.markmaaktmedia.guitartuner.ui.TunerViewModel
 import nl.markmaaktmedia.guitartuner.ui.components.HandOver
+import nl.markmaaktmedia.guitartuner.ui.components.IconStyle
 import nl.markmaaktmedia.guitartuner.ui.components.InstrumentIcon
 import nl.markmaaktmedia.guitartuner.ui.components.InstrumentSheet
 import nl.markmaaktmedia.guitartuner.ui.components.TunerIconButton
 import nl.markmaaktmedia.guitartuner.ui.components.bouncyClickable
+import nl.markmaaktmedia.guitartuner.ui.components.iconStyle
 import nl.markmaaktmedia.guitartuner.ui.theme.TunerIcons
 import nl.markmaaktmedia.guitartuner.ui.theme.TunerMotion
 import nl.markmaaktmedia.guitartuner.ui.theme.connectedShape
@@ -178,11 +180,15 @@ private fun TopBar(
                 .clip(connectedShape(0, 2, outer = TopBarHeight / 2, inner = ConnectedInner))
                 .background(scheme.surfaceContainerHigh)
                 .bouncyClickable(onClickLabel = stringResource(R.string.instrument_and_tuning), onClick = onPickInstrument)
-                .padding(start = 7.dp, end = 14.dp),
+                .padding(start = 10.dp, end = 14.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            InstrumentIcon(instrument = state.instrument, modifier = Modifier.size(44.dp))
+            InstrumentIcon(
+                instrument = state.instrument,
+                tint = if (iconStyle == IconStyle.B) scheme.onSurface else scheme.primary,
+                modifier = Modifier.size(44.dp),
+            )
             Column(Modifier.weight(1f)) {
                 Text(
                     text = stringResource(state.instrument.nameRes),
