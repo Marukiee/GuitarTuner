@@ -58,6 +58,7 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalView
@@ -345,11 +346,13 @@ private fun InstrumentCard(
         animationSpec = TunerMotion.colourSpec(),
         label = "instrumentCard",
     )
-    val content by animateColorAsState(
-        targetValue = if (selected) scheme.onPrimary else scheme.onSurface,
-        animationSpec = TunerMotion.colourSpec(),
-        label = "instrumentContent",
-    )
+    // Not faded along: halfway both ends meet in the middle and the symbol would sink into the card.
+    // It takes whichever of the two reads best on the fill as it is right now.
+    val content = if (contrast(scheme.onPrimary, container) > contrast(scheme.onSurface, container)) {
+        scheme.onPrimary
+    } else {
+        scheme.onSurface
+    }
 
     Column(
         modifier = Modifier
@@ -374,6 +377,13 @@ private fun InstrumentCard(
             overflow = TextOverflow.Ellipsis,
         )
     }
+}
+
+/** How far apart two colours are in brightness, 1 for not at all. */
+private fun contrast(a: Color, b: Color): Float {
+    val one = a.luminance() + 0.05f
+    val other = b.luminance() + 0.05f
+    return if (one > other) one / other else other / one
 }
 
 @Composable
