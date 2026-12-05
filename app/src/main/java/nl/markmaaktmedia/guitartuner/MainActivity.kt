@@ -14,8 +14,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import nl.markmaaktmedia.guitartuner.ui.AppRoot
 import nl.markmaaktmedia.guitartuner.ui.TunerViewModel
-import nl.markmaaktmedia.guitartuner.ui.components.IconStyle
-import nl.markmaaktmedia.guitartuner.ui.components.iconStyle
 import nl.markmaaktmedia.guitartuner.domain.model.Instrument
 import nl.markmaaktmedia.guitartuner.domain.model.ThemeMode
 import nl.markmaaktmedia.guitartuner.ui.theme.ColourSeed
@@ -99,9 +97,6 @@ class MainActivity : AppCompatActivity() {
             "preview" -> MarkUpdate.get().showPreview()
             "fail" -> MarkUpdate.get().showFailurePreview("No connection to GitHub")
             "clear" -> MarkUpdate.get().reset()
-        }
-        intent.getStringExtra("iconstyle")?.let { name ->
-            IconStyle.entries.firstOrNull { it.name.equals(name, ignoreCase = true) }?.let { iconStyle = it }
         }
         intent.getStringExtra("demo")?.let { viewModel.runDemo(it, intent.getIntExtra("string", -1)) }
     }

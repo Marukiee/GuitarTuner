@@ -1,7 +1,7 @@
 package nl.markmaaktmedia.guitartuner.ui.appearance
 
 import androidx.annotation.StringRes
-import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -117,18 +117,13 @@ fun AppearanceScreen(viewModel: TunerViewModel, onBack: () -> Unit) {
                             }
                         }
                     }
-                    AnimatedContent(
-                        targetState = appearance.style,
-                        transitionSpec = { TunerMotion.swap() },
-                        label = "styleDescription",
-                    ) { style ->
-                        Text(
-                            text = stringResource(styleDescription(style)),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(horizontal = 4.dp),
-                        )
-                    }
+                    // The line changes where it stands; only its height moves, never two texts at once.
+                    Text(
+                        text = stringResource(styleDescription(appearance.style)),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.animateContentSize(TunerMotion.sizeSpring()).padding(horizontal = 4.dp),
+                    )
                 }
             }
         }

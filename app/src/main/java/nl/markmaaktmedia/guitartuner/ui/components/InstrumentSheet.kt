@@ -2,9 +2,7 @@ package nl.markmaaktmedia.guitartuner.ui.components
 
 import android.view.HapticFeedbackConstants
 import androidx.activity.compose.PredictiveBackHandler
-import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.Animatable
@@ -12,10 +10,8 @@ import androidx.compose.animation.core.AnimationVector1D
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.Easing
 import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -56,7 +52,6 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.geometry.lerp
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Shape
@@ -248,37 +243,29 @@ fun InstrumentSheet(
 
                 Spacer(Modifier.height(24.dp))
                 SheetHeading(stringResource(R.string.sheet_tuning))
-                // Another instrument has other tunings, which fade over while the panel resizes.
-                AnimatedContent(
-                    targetState = instrument to tuning,
-                    contentKey = { it.first },
-                    transitionSpec = { TunerMotion.swap() using SizeTransform(clip = false) { _, _ -> snap() } },
-                    label = "tunings",
-                ) { (of, chosen) ->
-                    Column {
-                        Column(
-                            modifier = Modifier.padding(horizontal = 20.dp),
-                            verticalArrangement = Arrangement.spacedBy(GroupedSpacing),
-                        ) {
-                            of.tunings.forEachIndexed { index, entry ->
-                                TuningRow(
-                                    tuning = entry,
-                                    selected = entry.id == chosen.id,
-                                    shape = groupedShape(index, of.tunings.size),
-                                    onClick = { onTuning(entry) },
-                                )
-                            }
-                        }
-
-                        AnimatedVisibility(chosen.isReentrant, enter = TunerMotion.unfold(), exit = TunerMotion.fold()) {
-                            Text(
-                                text = stringResource(R.string.reentrant_note),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = scheme.onSurfaceVariant,
-                                modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp),
-                            )
-                        }
+                // Another instrument has other tunings. The rows stay where they are and only what
+                // they say changes, while the panel grows or shrinks: no two lists over each other.
+                Column(
+                    modifier = Modifier.padding(horizontal = 20.dp),
+                    verticalArrangement = Arrangement.spacedBy(GroupedSpacing),
+                ) {
+                    instrument.tunings.forEachIndexed { index, entry ->
+                        TuningRow(
+                            tuning = entry,
+                            selected = entry.id == tuning.id,
+                            shape = groupedShape(index, instrument.tunings.size),
+                            onClick = { onTuning(entry) },
+                        )
                     }
+                }
+
+                AnimatedVisibility(tuning.isReentrant, enter = TunerMotion.unfold(), exit = TunerMotion.fold()) {
+                    Text(
+                        text = stringResource(R.string.reentrant_note),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = scheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp),
+                    )
                 }
             }
         }
@@ -289,6 +276,9 @@ fun InstrumentSheet(
  * The panel's outline [k] of the way open: at 0 exactly the bar, which sits at [bar] inside the
  * panel and has one round end and one cut end, and at 1 the whole panel with the same corner all
  * round.
+ *
+ * It is at its full width before the back gesture's reach ends, so under the thumb only the bottom
+ * moves and nothing is cut off at the sides.
  */
 private fun unfolding(bar: Rect, outer: Dp, inner: Dp, rtl: Boolean, k: Float): Shape = object : Shape {
     override fun createOutline(size: Size, layoutDirection: LayoutDirection, density: Density): Outline {
@@ -297,7 +287,14 @@ private fun unfolding(bar: Rect, outer: Dp, inner: Dp, rtl: Boolean, k: Float): 
         val right = corner(if (rtl) outer else inner)
         return Outline.Rounded(
             RoundRect(
-                rect = lerp(bar, Rect(0f, 0f, size.width, size.height), k),
+                rect = (k / (1f - BackReach)).coerceAtMost(1f).let { across ->
+                    Rect(
+                        left = bar.left * (1f - across),
+                        top = bar.top * (1f - k),
+                        right = bar.right + (size.width - bar.right) * across,
+                        bottom = bar.bottom + (size.height - bar.bottom) * k,
+                    )
+                },
                 topLeft = left,
                 topRight = right,
                 bottomRight = right,
@@ -342,35 +339,16 @@ private fun InstrumentCard(
     onClick: () -> Unit,
 ) {
     val scheme = MaterialTheme.colorScheme
-    val style = iconStyle
-    // A: coloured symbols on grey cards. B: the chosen card fills with the strong colour.
-    // C: no cards, only the chosen one gets a tile.
+    // The chosen card fills with the strong colour, and the symbol takes the colour of the name.
     val container by animateColorAsState(
-        targetValue = when (style) {
-            IconStyle.A -> if (selected) scheme.primaryContainer else scheme.surfaceContainerHigh
-            IconStyle.B -> if (selected) scheme.primary else scheme.surfaceContainerHigh
-            IconStyle.C -> scheme.primaryContainer.copy(alpha = if (selected) 1f else 0f)
-        },
+        targetValue = if (selected) scheme.primary else scheme.surfaceContainerHigh,
         animationSpec = TunerMotion.colourSpec(),
         label = "instrumentCard",
     )
     val content by animateColorAsState(
-        targetValue = when {
-            !selected -> scheme.onSurface
-            style == IconStyle.B -> scheme.onPrimary
-            else -> scheme.onPrimaryContainer
-        },
+        targetValue = if (selected) scheme.onPrimary else scheme.onSurface,
         animationSpec = TunerMotion.colourSpec(),
-        label = "instrumentText",
-    )
-    val ink by animateColorAsState(
-        targetValue = when {
-            style != IconStyle.A -> if (!selected) scheme.onSurface else if (style == IconStyle.B) scheme.onPrimary else scheme.onPrimaryContainer
-            selected -> scheme.onPrimaryContainer
-            else -> scheme.primary
-        },
-        animationSpec = TunerMotion.colourSpec(),
-        label = "instrumentSymbol",
+        label = "instrumentContent",
     )
 
     Column(
@@ -378,7 +356,6 @@ private fun InstrumentCard(
             .width(112.dp)
             .clip(CardSquircle)
             .background(container)
-            .then(if (selected && style == IconStyle.A) Modifier.border(2.dp, scheme.primary, CardSquircle) else Modifier)
             .bouncyClickable(onClickLabel = stringResource(instrument.nameRes), onClick = onClick)
             .padding(vertical = 14.dp, horizontal = 10.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -386,7 +363,7 @@ private fun InstrumentCard(
     ) {
         InstrumentIcon(
             instrument = instrument,
-            tint = ink,
+            tint = content,
             modifier = Modifier.size(56.dp),
         )
         Text(

@@ -3,9 +3,6 @@ package nl.markmaaktmedia.guitartuner.ui.components
 import androidx.compose.foundation.Canvas
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -27,11 +24,6 @@ import nl.markmaaktmedia.guitartuner.domain.model.HeadstockLayout
 import nl.markmaaktmedia.guitartuner.domain.model.Instrument
 import nl.markmaaktmedia.guitartuner.domain.model.InstrumentSize
 import nl.markmaaktmedia.guitartuner.domain.model.Silhouette
-
-/** Temporary: the icon treatments to choose between, switched with the `iconstyle` debug extra. */
-enum class IconStyle { A, B, C }
-
-var iconStyle by mutableStateOf(IconStyle.A)
 
 /**
  * The instrument as a small flat symbol in one colour, straight on whatever is behind it.
