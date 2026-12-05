@@ -1,5 +1,27 @@
 [
   {
+    "version": "1.0.30",
+    "date": "2026-12-05",
+    "en": {
+      "title": "Update from Settings",
+      "new": [
+        "Update from the Updates page too"
+      ],
+      "fixed": [
+        "Clearer message when an install fails"
+      ]
+    },
+    "nl": {
+      "title": "Bijwerken vanuit Instellingen",
+      "new": [
+        "Bijwerken kan nu ook in Instellingen"
+      ],
+      "fixed": [
+        "Duidelijkere melding als installeren mislukt"
+      ]
+    }
+  },
+  {
     "version": "1.0.29",
     "date": "2026-12-05",
     "en": {

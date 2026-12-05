@@ -64,7 +64,9 @@ internal fun UpdatesPage(
                     1, 2, TunerIcons.Refresh, stringResource(R.string.check_updates),
                     when (val s = update) {
                         UpdateState.UpToDate -> stringResource(R.string.update_up_to_date)
-                        is UpdateState.Failed -> stringResource(R.string.update_check_failed, s.reason)
+                        // With a release it was the download or the install that failed, not the check.
+                        is UpdateState.Failed ->
+                            if (s.release == null) stringResource(R.string.update_check_failed, s.reason) else s.reason
                         else -> stringResource(R.string.check_updates_sub)
                     },
                     onClick = { updater.checkAsync() },
