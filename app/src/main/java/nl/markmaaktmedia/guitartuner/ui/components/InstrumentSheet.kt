@@ -16,7 +16,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -27,10 +26,11 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
@@ -43,6 +43,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -59,7 +60,6 @@ import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
@@ -74,7 +74,9 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.lerp
 import kotlin.coroutines.cancellation.CancellationException
+import kotlin.math.max
 import kotlin.math.min
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import nl.markmaaktmedia.guitartuner.R
 import nl.markmaaktmedia.guitartuner.domain.model.Instrument
@@ -92,12 +94,13 @@ import nl.markmaaktmedia.guitartuner.ui.theme.groupedShape
  * player who switches to a bass is the same player who wants to know whether it is still
  * in drop D. Splitting them across two screens turns one decision into two navigations.
  *
- * It moves the way the menus of MarkMySteps do. The panel starts as exactly the bar, in the bar's
- * colour and with its corners, grows from there while the page dims, and folds back into it. So bar
- * and panel are one thing, not a block that appears next to a button. A panel that gets taller
- * because another instrument has more tunings grows instead of jumping. The back gesture takes the
- * fold along under the thumb, as the player of PixelPlayer does, so the panel is already on its way
- * into the bar before you let go, and letting go finishes that same movement.
+ * The panel starts as exactly the bar, in the bar's colour and with its corners, grows from there
+ * until it is the whole screen, and folds back into it. So bar and panel are one thing, not a block
+ * that appears next to a button. A list that gets longer because another instrument has more tunings
+ * opens up instead of jumping. The back gesture takes the fold along under the thumb, as the player
+ * of PixelPlayer does, so the panel is already on its way into the bar before you let go, and
+ * letting go finishes that same movement. Full screen there is nothing beside it to tap, so it has
+ * the back button of every other page.
  *
  * It is drawn over the tuner and not in a window of its own, so that it can start on the very pixels
  * of the bar.
@@ -118,18 +121,25 @@ fun InstrumentSheet(
     barInner: Dp,
     /** 0 is the bar itself, 1 the whole panel. The caller owns it, to hide the bar meanwhile. */
     open: Animatable<Float, AnimationVector1D>,
+    /** The row of instruments. The caller keeps it, so it is where you left it the next time. */
+    row: LazyListState,
 ) {
     val scheme = MaterialTheme.colorScheme
-    val listState = rememberLazyListState()
     val scope = rememberCoroutineScope()
     val view = LocalView.current
 
-    LaunchedEffect(instrument) {
-        val index = Instrument.entries.indexOf(instrument)
-        if (index >= 0) listState.animateScrollToItem(index)
-    }
-
     var closing by remember { mutableStateOf(false) }
+
+    // Only on opening, while the panel is still the bar: if the chosen card is out of sight, bring it
+    // one card in from the edge. After that only the thumb moves the row, never a tap.
+    LaunchedEffect(Unit) {
+        val index = Instrument.entries.indexOf(instrument)
+        val layout = snapshotFlow { row.layoutInfo }.first { it.visibleItemsInfo.isNotEmpty() }
+        val card = layout.visibleItemsInfo.firstOrNull { it.index == index }
+        val inSight = card != null &&
+            min(card.offset + card.size, layout.viewportEndOffset) - max(card.offset, layout.viewportStartOffset) > card.size / 2
+        if (!inSight) row.scrollToItem((index - 1).coerceAtLeast(0))
+    }
 
     LaunchedEffect(bar != null) {
         if (bar != null && !closing) {
@@ -166,7 +176,7 @@ fun InstrumentSheet(
         }
     }
 
-    BoxWithConstraints(Modifier.fillMaxSize()) {
+    Box(Modifier.fillMaxSize()) {
         Box(
             Modifier
                 .fillMaxSize()
@@ -174,22 +184,15 @@ fun InstrumentSheet(
                 .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { close() },
         )
 
-        val anchor = bar ?: return@BoxWithConstraints
-        val density = LocalDensity.current
+        // The panel covers the very screen the bar was measured on, so the bar needs no moving.
+        val anchor = bar ?: return@Box
         val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
-        // The panel keeps the same distance to both sides of the screen as the bar does to its own.
-        val edge = with(density) { min(anchor.left, constraints.maxWidth - anchor.right).coerceAtLeast(0f) }
-        val start = anchor.translate(-edge, -anchor.top)
-        val shapeAt: (Float) -> Shape = { k -> unfolding(start, barOuter, barInner, rtl, k) }
+        val shapeAt: (Float) -> Shape = { k -> unfolding(anchor, barOuter, barInner, rtl, k) }
         val label = stringResource(R.string.instrument_and_tuning)
-        val sideways = with(density) { edge.toDp() }
-        val top = with(density) { anchor.top.coerceAtLeast(0f).toDp() }
 
         Column(
             modifier = Modifier
-                .navigationBarsPadding()
-                .padding(start = sideways, end = sideways, top = top, bottom = 16.dp)
-                .fillMaxWidth()
+                .fillMaxSize()
                 .graphicsLayer {
                     val k = open.value
                     alpha = (k / HandOver).coerceIn(0f, 1f)
@@ -202,15 +205,19 @@ fun InstrumentSheet(
                     // It starts in the bar's colour and passes into its own.
                     val tint = (1f - k / 0.55f).coerceIn(0f, 1f)
                     if (tint > 0f) drawRect(scheme.surfaceContainerHigh, alpha = tint)
-                    // Twice the width: the outer half is clipped away.
-                    drawOutline(
-                        outline = shapeAt(k).createOutline(size, layoutDirection, this),
-                        color = scheme.outlineVariant.copy(alpha = 0.55f * k),
-                        style = Stroke(2.dp.toPx()),
-                    )
+                    // An edge while it floats, none once it is the screen. Twice the width: the
+                    // outer half is clipped away.
+                    val edge = 0.55f * k * floating(k)
+                    if (edge > 0f) {
+                        drawOutline(
+                            outline = shapeAt(k).createOutline(size, layoutDirection, this),
+                            color = scheme.outlineVariant.copy(alpha = edge),
+                            style = Stroke(2.dp.toPx()),
+                        )
+                    }
                 }
-                .background(scheme.surfaceContainerLow)
-                // A tap on the panel is not a tap on the dim behind it.
+                .background(scheme.background)
+                // A tap on the panel is not a tap on what is behind it.
                 .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {}
                 .semantics {
                     paneTitle = label
@@ -218,19 +225,26 @@ fun InstrumentSheet(
                         close()
                         true
                     }
-                }
-                .animateContentSize(TunerMotion.sizeSpring()),
+                },
         ) {
+            // Scrolls as a whole, back button and all, like every other page.
             Column(
                 modifier = Modifier
                     .graphicsLayer { alpha = ((open.value - 0.1f) / 0.6f).coerceIn(0f, 1f) }
+                    .statusBarsPadding()
                     .verticalScroll(rememberScrollState())
-                    .padding(top = 20.dp, bottom = 20.dp),
+                    .navigationBarsPadding()
+                    .padding(bottom = 28.dp),
             ) {
+                // The back row of PageFrame, so the button sits where it does on every page.
+                Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
+                    TunerIconButton(TunerIcons.Back, stringResource(R.string.action_back), close)
+                }
+                Spacer(Modifier.height(8.dp))
                 SheetHeading(stringResource(R.string.sheet_instrument))
                 LazyRow(
-                    state = listState,
-                    contentPadding = PaddingValues(horizontal = 20.dp),
+                    state = row,
+                    contentPadding = PaddingValues(horizontal = 16.dp),
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                     items(Instrument.entries, key = { it.name }) { entry ->
@@ -244,10 +258,11 @@ fun InstrumentSheet(
 
                 Spacer(Modifier.height(24.dp))
                 SheetHeading(stringResource(R.string.sheet_tuning))
-                // Another instrument has other tunings. The rows stay where they are and only what
-                // they say changes, while the panel grows or shrinks: no two lists over each other.
+                // Another instrument has other tunings. The rows stay where they are and only
+                // what they say changes, while the list opens or closes at its end: no two lists
+                // over each other.
                 Column(
-                    modifier = Modifier.padding(horizontal = 20.dp),
+                    modifier = Modifier.padding(horizontal = 16.dp).animateContentSize(TunerMotion.sizeSpring()),
                     verticalArrangement = Arrangement.spacedBy(GroupedSpacing),
                 ) {
                     instrument.tunings.forEachIndexed { index, entry ->
@@ -265,7 +280,7 @@ fun InstrumentSheet(
                         text = stringResource(R.string.reentrant_note),
                         style = MaterialTheme.typography.bodySmall,
                         color = scheme.onSurfaceVariant,
-                        modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp),
+                        modifier = Modifier.padding(horizontal = 24.dp, vertical = 12.dp),
                     )
                 }
             }
@@ -274,16 +289,16 @@ fun InstrumentSheet(
 }
 
 /**
- * The panel's outline [k] of the way open: at 0 exactly the bar, which sits at [bar] inside the
- * panel and has one round end and one cut end, and at 1 the whole panel with the same corner all
- * round.
+ * The panel's outline [k] of the way open: at 0 exactly the bar, which sits at [bar] and has one
+ * round end and one cut end, at 1 the whole screen with square corners. Anywhere between the two it
+ * has round corners all round.
  *
  * It is at its full width before the back gesture's reach ends, so under the thumb only the bottom
  * moves and nothing is cut off at the sides.
  */
 private fun unfolding(bar: Rect, outer: Dp, inner: Dp, rtl: Boolean, k: Float): Shape = object : Shape {
     override fun createOutline(size: Size, layoutDirection: LayoutDirection, density: Density): Outline {
-        fun corner(from: Dp) = CornerRadius(with(density) { lerp(from, PanelCorner, k).toPx() })
+        fun corner(from: Dp) = CornerRadius(with(density) { lerp(from, PanelCorner, k).toPx() } * floating(k))
         val left = corner(if (rtl) inner else outer)
         val right = corner(if (rtl) outer else inner)
         return Outline.Rounded(
@@ -305,8 +320,11 @@ private fun unfolding(bar: Rect, outer: Dp, inner: Dp, rtl: Boolean, k: Float): 
     }
 }
 
-/** The corners of the panel when it is all the way out. */
+/** The corners of the panel while it is on its way. */
 private val PanelCorner = 28.dp
+
+/** 1 while the panel floats over the tuner, falling to 0 over the last bit, where it is the screen. */
+private fun floating(k: Float): Float = ((1f - k) / 0.15f).coerceIn(0f, 1f)
 
 /** How dark the page behind gets. */
 private const val Dim = 0.32f
@@ -329,7 +347,7 @@ private fun SheetHeading(text: String) {
         text = text,
         style = MaterialTheme.typography.titleSmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = Modifier.padding(start = 20.dp, bottom = 10.dp),
+        modifier = Modifier.padding(start = 24.dp, bottom = 10.dp),
     )
 }
 

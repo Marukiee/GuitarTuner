@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -63,6 +64,7 @@ fun TunerScreen(
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     var showPicker by rememberSaveable { mutableStateOf(false) }
+    val instrumentRow = rememberLazyListState()
     // How far the instrument panel is out of its bar.
     val picker = remember { Animatable(0f) }
     var screen by remember { mutableStateOf<LayoutCoordinates?>(null) }
@@ -129,6 +131,7 @@ fun TunerScreen(
                 barOuter = TopBarHeight / 2,
                 barInner = ConnectedInner,
                 open = picker,
+                row = instrumentRow,
             )
         }
     }

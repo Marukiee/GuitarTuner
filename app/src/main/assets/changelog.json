@@ -1,5 +1,27 @@
 [
   {
+    "version": "1.0.29",
+    "date": "2026-12-05",
+    "en": {
+      "title": "A fullscreen instrument panel",
+      "better": [
+        "Instrument panel fills the whole screen"
+      ],
+      "fixed": [
+        "Instrument row stays put on tap"
+      ]
+    },
+    "nl": {
+      "title": "Schermvullend instrumentpaneel",
+      "better": [
+        "Instrumentpaneel vult het hele scherm"
+      ],
+      "fixed": [
+        "Rij blijft staan als je kiest"
+      ]
+    }
+  },
+  {
     "version": "1.0.28",
     "date": "2026-12-05",
     "en": {
