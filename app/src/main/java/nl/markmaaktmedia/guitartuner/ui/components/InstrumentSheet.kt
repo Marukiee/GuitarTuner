@@ -9,6 +9,8 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.AnimationVector1D
+import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.Easing
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
@@ -58,7 +60,6 @@ import androidx.compose.ui.geometry.lerp
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Shape
-import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
@@ -98,8 +99,9 @@ import nl.markmaaktmedia.guitartuner.ui.theme.groupedShape
  * It moves the way the menus of MarkMySteps do. The panel starts as exactly the bar, in the bar's
  * colour and with its corners, grows from there while the page dims, and folds back into it. So bar
  * and panel are one thing, not a block that appears next to a button. A panel that gets taller
- * because another instrument has more tunings grows instead of jumping. The back gesture shrinks it
- * a little and lightens the dim under the thumb, and folds it away when let go.
+ * because another instrument has more tunings grows instead of jumping. The back gesture takes the
+ * fold along under the thumb, as the player of PixelPlayer does, so the panel is already on its way
+ * into the bar before you let go, and letting go finishes that same movement.
  *
  * It is drawn over the tuner and not in a window of its own, so that it can start on the very pixels
  * of the bar.
@@ -131,7 +133,6 @@ fun InstrumentSheet(
         if (index >= 0) listState.animateScrollToItem(index)
     }
 
-    val back = remember { Animatable(0f) }
     var closing by remember { mutableStateOf(false) }
 
     LaunchedEffect(bar != null) {
@@ -140,23 +141,32 @@ fun InstrumentSheet(
             open.animateTo(1f, tween(OpenMillis, easing = TunerMotion.Emphasised))
         }
     }
-    val close: () -> Unit = {
+    val fold: (Easing) -> Unit = { easing ->
         if (!closing) {
             closing = true
             view.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
             scope.launch {
-                open.animateTo(0f, tween(CloseMillis, easing = FastOutSlowInEasing))
+                open.animateTo(0f, tween(CloseMillis, easing = easing))
                 onDismiss()
             }
         }
     }
+    val close: () -> Unit = { fold(FastOutSlowInEasing) }
 
     PredictiveBackHandler { events ->
+        // Where the panel was when the thumb arrived: it may still have been unfolding.
+        var from: Float? = null
         try {
-            events.collect { back.snapTo(it.progress) }
-            close()
+            events.collect { event ->
+                if (!closing) {
+                    val start = from ?: open.value.also { from = it }
+                    open.snapTo(start * (1f - BackReach * event.progress))
+                }
+            }
+            // After a drag the panel is already moving, so it carries on instead of starting over.
+            fold(if (from != null) CarryOn else FastOutSlowInEasing)
         } catch (cancelled: CancellationException) {
-            scope.launch { back.animateTo(0f, tween(200)) }
+            if (!closing) scope.launch { open.animateTo(1f, tween(200, easing = FastOutSlowInEasing)) }
         }
     }
 
@@ -164,7 +174,7 @@ fun InstrumentSheet(
         Box(
             Modifier
                 .fillMaxSize()
-                .drawBehind { drawRect(Color.Black, alpha = Dim * open.value * (1f - back.value * 0.5f)) }
+                .drawBehind { drawRect(Color.Black, alpha = Dim * open.value) }
                 .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { close() },
         )
 
@@ -186,11 +196,6 @@ fun InstrumentSheet(
                 .fillMaxWidth()
                 .graphicsLayer {
                     val k = open.value
-                    // Tied to how open it is, so folding away ends on the bar at its own size.
-                    val shrink = 1f - 0.08f * back.value * k
-                    scaleX = shrink
-                    scaleY = shrink
-                    transformOrigin = TransformOrigin(if (rtl) 0.7f else 0.3f, 0f)
                     alpha = (k / HandOver).coerceIn(0f, 1f)
                     shape = shapeAt(k)
                     clip = true
@@ -312,7 +317,13 @@ private const val Dim = 0.32f
 internal const val HandOver = 0.3f
 
 private const val OpenMillis = 240
-private const val CloseMillis = 220
+private const val CloseMillis = 320
+
+/** How much of the way back a back gesture takes the panel when pulled all the way. */
+private const val BackReach = 0.45f
+
+/** Leaves at the pace the thumb had, and only slows down, so letting go does not show. */
+private val CarryOn = CubicBezierEasing(0.3f, 0.3f, 0.4f, 1f)
 
 @Composable
 private fun SheetHeading(text: String) {
